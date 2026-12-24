@@ -60,6 +60,12 @@ resource identities 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31
   location: location
 }]
 
+// The modular host runs under one identity; the four legacy identities above stay until the legacy apps are retired.
+resource hostIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${prefix}-host-runtime'
+  location: location
+}
+
 resource vaultDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   name: 'audit-to-workspace'
   scope: vault
@@ -85,3 +91,5 @@ output identityPrincipalIds object = {
   kernelmemory: identities[2].properties.principalId
   mcpserver: identities[3].properties.principalId
 }
+output hostIdentityName string = hostIdentity.name
+output hostIdentityPrincipalId string = hostIdentity.properties.principalId

@@ -1,0 +1,46 @@
+meta {
+  name: visitor-rename
+  type: http
+  seq: 21
+}
+
+put {
+  url: {{gatewayUrl}}/api/public/conversations/{{visitorSessionId}}/title
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenA}}
+}
+
+body:json {
+  {
+    "title": "{{runId}}"
+  }
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-rename contract", function () {
+    expect(res.getStatus()).to.equal(204);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor rename.
+}

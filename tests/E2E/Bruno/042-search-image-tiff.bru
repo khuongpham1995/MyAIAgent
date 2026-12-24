@@ -1,0 +1,67 @@
+meta {
+  name: search-image-tiff
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{kernelMemoryUrl}}/search
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+body:json {
+  {
+    "index": "{{indexName}}",
+    "query": "Bruno Mango Delta",
+    "filters": [
+      {
+        "__document_id": [
+          "{{documentId}}"
+        ]
+      }
+    ],
+    "minRelevance": 0,
+    "limit": 100
+  }
+}
+
+script:pre-request {
+  const helper = require("./helpers/runtime.cjs");
+  req.setHeader(bru.getProcessEnv('E2E_KERNEL_MEMORY_HEADER') || 'Authorization', bru.getVar('kernelMemoryKey'));
+
+}
+
+script:post-response {
+  const helper = require("./helpers/runtime.cjs");
+  helper.check(res.getStatus() === 200, 'Search request failed.');
+  await helper.poll(bru, 'search-image-tiff', helper.hasDocument(res, bru.getVar('documentId'), "image.tiff", "Bruno Mango Delta", [1], {}));
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("search-image-tiff contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    helper.check(Array.isArray(res.getBody().results), 'Search result missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. search image tiff.
+}

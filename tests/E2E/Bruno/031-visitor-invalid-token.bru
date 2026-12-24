@@ -1,0 +1,40 @@
+meta {
+  name: visitor-invalid-token
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{gatewayUrl}}/api/public/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer invalid
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-invalid-token contract", function () {
+    expect(res.getStatus()).to.equal(401);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor invalid token.
+}

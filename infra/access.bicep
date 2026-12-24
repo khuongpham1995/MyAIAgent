@@ -17,6 +17,18 @@ param appConfigurationResourceGroup string
 param cosmosAccountName string
 param cosmosResourceGroup string
 param publicChatJwtVaultEntry string = ''
+@description('Host runtime identity from foundation.bicep.')
+param hostIdentityName string
+@description('Storage account that holds KernelMemory blobs and queues.')
+param storageAccountName string
+param storageResourceGroup string
+@minLength(2)
+@maxLength(25)
+@description('KernelMemory queue prefix used by the host; lowercase, digits, hyphens, ending with a hyphen.')
+param queuePrefix string
+@description('Document Intelligence account for OCR; leave empty when OCR is off.')
+param documentIntelligenceAccountName string = ''
+param documentIntelligenceResourceGroup string = resourceGroup().name
 
 // Bootstrap this after populating secrets; the deployment identity used by CD cannot grant roles.
 var services = [
@@ -59,3 +71,43 @@ module cosmos 'modules/cosmos-access.bicep' = [for service in dataServices: {
     containerNames: service.containers
   }
 }]
+
+// The single host identity replaces the four service identities above. Its grants are the union of theirs,
+// minus the secrets only the retired HTTP hops needed.
+var hostSecrets = concat(['azure-openai-key', 'search-admin-key', 'tavily-api-key', 'mcp-key', 'mcp-rotation-key'],
+  empty(publicChatJwtVaultEntry) ? [] : [publicChatJwtVaultEntry])
+resource hostIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = { name: hostIdentityName }
+module hostSecretAccess 'modules/secret-access.bicep' = [for secret in hostSecrets: {
+  name: 'host-secret-${uniqueString(secret)}'
+  params: { vaultName: vaultName, secretName: secret, principalId: hostIdentity.properties.principalId }
+}]
+module hostRegistry 'modules/registry-access.bicep' = {
+  name: 'host-registry'
+  scope: resourceGroup(registryResourceGroup)
+  params: { registryName: registryName, principalId: hostIdentity.properties.principalId }
+}
+module hostConfiguration 'modules/configuration-access.bicep' = {
+  name: 'host-configuration'
+  scope: resourceGroup(appConfigurationResourceGroup)
+  params: { storeName: appConfigurationName, principalId: hostIdentity.properties.principalId }
+}
+module hostCosmos 'modules/cosmos-access.bicep' = {
+  name: 'host-cosmos'
+  scope: resourceGroup(cosmosResourceGroup)
+  params: {
+    accountName: cosmosAccountName
+    principalId: hostIdentity.properties.principalId
+    databaseName: stage == 'production' ? 'myaiagent-prod' : 'myaiagent-test'
+    containerNames: ['ChatSessions', 'AgentDefinitions', 'DocumentRecords']
+  }
+}
+module hostStorage 'modules/storage-access.bicep' = {
+  name: 'host-storage'
+  scope: resourceGroup(storageResourceGroup)
+  params: { storageAccountName: storageAccountName, principalId: hostIdentity.properties.principalId, queuePrefix: queuePrefix }
+}
+module hostOcr 'modules/document-intelligence-access.bicep' = if (!empty(documentIntelligenceAccountName)) {
+  name: 'host-ocr'
+  scope: resourceGroup(documentIntelligenceResourceGroup)
+  params: { accountName: documentIntelligenceAccountName, principalId: hostIdentity.properties.principalId }
+}

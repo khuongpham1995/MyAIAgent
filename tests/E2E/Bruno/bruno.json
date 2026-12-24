@@ -1,0 +1,16 @@
+{
+  "version": "1",
+  "name": "MyAIAgent Local E2E",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git",
+    "fixtures",
+    "helpers"
+  ],
+  "scripts": {
+    "filesystemAccess": {
+      "allow": true
+    }
+  }
+}

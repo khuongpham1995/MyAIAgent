@@ -1,0 +1,39 @@
+meta {
+  name: health-ready
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{gatewayUrl}}/health/ready
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("health-ready contract", function () {
+    expect(res.getStatus()).to.equal(200);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. health ready.
+}

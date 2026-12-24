@@ -1,0 +1,40 @@
+meta {
+  name: visitor-detail
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{gatewayUrl}}/api/public/conversations/{{visitorSessionId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenA}}
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-detail contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const data = helper.envelope(res); helper.check(data.sessionId === bru.getVar('visitorSessionId') && data.messages.length >= 2, 'Conversation history missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor detail.
+}

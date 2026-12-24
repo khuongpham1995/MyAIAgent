@@ -6,6 +6,7 @@
 
 using MyAIAgent.Common.Infrastructure.Configuration;
 using Azure;
+using Azure.Core;
 using Azure.AI.OpenAI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +23,32 @@ namespace MyAIAgent.Orchestrator.Infrastructure;
 
 public static class IoCExtension
 {
+    public static void AddInfrastructureModule(this IServiceCollection services, IConfiguration configuration,
+        bool isDevelopment, TokenCredential? rootCredential = null)
+    {
+        services
+            .AddTransientAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddScopedAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddSingletonAsMatchingInterfaces(typeof(IoCExtension).Assembly);
+
+        services.AddCosmosDb<OrchestratorDbContext>(configuration, isDevelopment, rootCredential);
+
+        var mcpSettings = McpServiceClientSettings.Load(configuration, isDevelopment,
+            requireServiceCredential: false);
+        services.AddSingleton(mcpSettings);
+        services.AddHttpClient(AgentHelper.ExternalClientName, client => client.Timeout = TimeSpan.FromSeconds(60))
+            .AddExternalMcpPolicy(mcpSettings);
+        // The module does not open an HTTP connection to its own MCP server. External endpoints
+        // continue to use the bounded outbound client, without retries for tool side effects.
+        services.AddHttpClient<IAgentHelper, AgentHelper>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(60);
+            client.BaseAddress = mcpSettings.Origin;
+        });
+
+        RegisterChatClient(services, configuration);
+    }
+
     public static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool isDevelopment)
     {
         services
@@ -51,6 +78,11 @@ public static class IoCExtension
 
         services.AddSingleton<HttpAuthEndpointFilter>();
 
+        RegisterChatClient(services, configuration);
+    }
+
+    private static void RegisterChatClient(IServiceCollection services, IConfiguration configuration)
+    {
         var providerType = configuration["AiProvider:Type"]
             ?? throw new InvalidOperationException("Configuration key 'AiProvider:Type' is missing");
 

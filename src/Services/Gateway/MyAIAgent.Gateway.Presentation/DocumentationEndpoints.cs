@@ -1,7 +1,7 @@
 /**
  * MyAIAgent | Gateway · Presentation
  *
- * Maps the OpenAPI document and Scalar reference only in Development.
+ * Maps opt-in OpenAPI and Scalar documentation without changing API authorization.
  */
 
 using Scalar.AspNetCore;
@@ -12,13 +12,17 @@ public static class DocumentationEndpoints
 {
     public static IEndpointRouteBuilder MapDocumentationEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        if (endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+        var environment = endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>();
+        var configuration = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
+        if (configuration.GetValue<bool?>("Documentation:Enabled") ?? environment.IsDevelopment())
         {
             endpoints.MapOpenApi();
             endpoints.MapScalarApiReference(options =>
             {
-                options.Title = "Kyle's AI Agent";
+                options.Title = "MyAIAgent Gateway";
                 options.AddDocument("kyle-ai-agent", isDefault: true);
+                options.AddPreferredSecuritySchemes(["EntraBearer"]);
+                options.PersistentAuthentication = false;
                 options.WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
             });
         }

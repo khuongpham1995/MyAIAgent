@@ -1,0 +1,107 @@
+[
+  {
+    "file": "image.jpg",
+    "marker": "Bruno Mango Delta",
+    "pages": [
+      1
+    ],
+    "ocr": true
+  },
+  {
+    "file": "image.png",
+    "marker": "Bruno Mango Delta",
+    "pages": [
+      1
+    ],
+    "ocr": true
+  },
+  {
+    "file": "image.tiff",
+    "marker": "Bruno Mango Delta",
+    "pages": [
+      1
+    ],
+    "ocr": true
+  },
+  {
+    "file": "image.bmp",
+    "marker": "Bruno Mango Delta",
+    "pages": [
+      1
+    ],
+    "ocr": true
+  },
+  {
+    "file": "image.heic",
+    "marker": "Bruno Mango Delta",
+    "pages": [
+      1
+    ],
+    "ocr": true
+  },
+  {
+    "file": "scan-two-page.pdf",
+    "marker": "Bruno Cedar Pearl",
+    "pageMarkers": {
+      "1": "Bruno Cedar Pearl",
+      "2": "Bruno Violet Lantern"
+    },
+    "pages": [
+      1,
+      2
+    ],
+    "ocr": true
+  },
+  {
+    "file": "native.pdf",
+    "marker": "Bruno Native Aurora",
+    "pages": [
+      1
+    ],
+    "ocr": false
+  },
+  {
+    "file": "native.docx",
+    "marker": "Bruno Word Horizon",
+    "pages": null,
+    "ocr": false
+  },
+  {
+    "file": "native.xlsx",
+    "marker": "Bruno Excel Meadow",
+    "pages": null,
+    "ocr": false
+  },
+  {
+    "file": "native.pptx",
+    "marker": "Bruno Slide Galaxy",
+    "pages": null,
+    "ocr": false
+  },
+  {
+    "file": "native.html",
+    "marker": "Bruno Html Garden",
+    "pages": null,
+    "ocr": false
+  },
+  {
+    "file": "scan-three-page.pdf",
+    "marker": "Bruno Silver Orchard",
+    "pages": [
+      1,
+      2,
+      3
+    ],
+    "ocr": true,
+    "f0Reject": true
+  },
+  {
+    "file": "over-4mib.tiff",
+    "marker": "Bruno",
+    "pages": [
+      1
+    ],
+    "ocr": true,
+    "f0Reject": true
+  }
+]

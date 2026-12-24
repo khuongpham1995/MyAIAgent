@@ -1,0 +1,39 @@
+meta {
+  name: normal-detail
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{gatewayUrl}}/api/conversations/{{sessionId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("normal-detail contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const data = helper.envelope(res); helper.check(data.sessionId === bru.getVar('sessionId') && data.messages.length >= 2, 'Conversation history missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. normal detail.
+}

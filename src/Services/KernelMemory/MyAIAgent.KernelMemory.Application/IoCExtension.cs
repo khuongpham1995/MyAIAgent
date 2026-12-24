@@ -15,6 +15,16 @@ namespace MyAIAgent.KernelMemory.Application;
 
 public static class IoCExtension
 {
+    public static void AddApplicationModule(this IServiceCollection services)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        services
+            .AddTransientAsMatchingInterfaces(assembly)
+            .AddScopedAsMatchingInterfaces(assembly)
+            .AddSingletonAsMatchingInterfaces(assembly);
+        services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
+    }
+
     public static void AddApplication(this IServiceCollection services)
     {
         services

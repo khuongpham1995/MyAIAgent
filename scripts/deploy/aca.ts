@@ -1,7 +1,7 @@
 /**
  * MyAIAgent | Deployment Tooling
  *
- * Validates deployment inputs and invokes Bicep-based Container Apps deployment with structured parameters.
+ * Validates deployment inputs and invokes the Bicep-based single-host Container App deployment with structured parameters.
  */
 
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,41 +16,50 @@ const requiredSettings = {
   vaultName: 'KEY_VAULT_NAME', appConfigurationEndpoint: 'APP_CONFIG_ENDPOINT', cosmosEndpoint: 'COSMOS_ENDPOINT',
   tenantId: 'ENTRA_TENANT_ID', audience: 'ENTRA_AUDIENCE', azureOpenAiEndpoint: 'AZURE_OPENAI_ENDPOINT',
   azureOpenAiDeployment: 'AZURE_OPENAI_DEPLOYMENT', azureEmbeddingDeployment: 'AZURE_EMBEDDING_DEPLOYMENT',
-  azureTextDeployment: 'AZURE_TEXT_DEPLOYMENT', searchEndpoint: 'SEARCH_ENDPOINT',
+  azureTextDeployment: 'AZURE_TEXT_DEPLOYMENT', searchEndpoint: 'SEARCH_ENDPOINT', hostIdentityName: 'HOST_IDENTITY_NAME',
+  storageAccountName: 'STORAGE_ACCOUNT_NAME', queuePrefix: 'KM_QUEUE_PREFIX', customDomainName: 'CUSTOM_DOMAIN_NAME',
+  customDomainCertificateName: 'CUSTOM_DOMAIN_CERTIFICATE_NAME', legacyMcpOrigin: 'LEGACY_MCP_ORIGIN',
 } as const;
 const optionalSettings = {
   publicChatIssuer: 'PUBLIC_CHAT_ISSUER', publicChatAudience: 'PUBLIC_CHAT_AUDIENCE', publicChatJwksUri: 'PUBLIC_CHAT_JWKS_URI',
   publicChatJwtVaultEntry: 'PUBLIC_CHAT_SIGNING_KEY_SECRET', publicChatAgentId: 'PUBLIC_CHAT_AGENT_ID',
-  publicChatAllowedOrigin: 'PUBLIC_CHAT_ALLOWED_ORIGIN',
+  publicChatAllowedOrigin: 'PUBLIC_CHAT_ALLOWED_ORIGIN', documentIntelligenceEndpoint: 'DOCUMENT_INTELLIGENCE_ENDPOINT',
+} as const;
+// Omitted when unset so the Bicep default applies; an empty value would fail its allowed-value check.
+const omittedWhenEmptySettings = { documentIntelligenceTier: 'DOCUMENT_INTELLIGENCE_TIER' } as const;
+const booleanSettings = {
+  enableGatewayDocumentation: 'GATEWAY_DOCUMENTATION_ENABLED', appConfigurationEnabled: 'APP_CONFIGURATION_ENABLED',
 } as const;
 
 export function deployContainerApps(args: string[], { env = process.env, run = runProcess }:
   { env?: NodeJS.ProcessEnv; run?: ProcessRunner } = {}): string {
-  const [stage, gateway, orchestrator, memory, mcp] = args;
-  if (args.length !== 5 || !['staging', 'production'].includes(stage) || args.some(value => !value)) {
-    throw new UsageError('Usage: npm run deploy:aca -- staging|production <gateway-image> <orchestrator-image> <kernel-memory-image> <mcp-image>');
+  const [stage, host] = args;
+  if (args.length !== 2 || !['staging', 'production'].includes(stage) || args.some(value => !value)) {
+    throw new UsageError('Usage: npm run deploy:aca -- staging|production <host-image>');
   }
   const resourceGroup = requiredEnvironment(env, 'RESOURCE_GROUP');
-  const parameters: Record<string, { value: string | Record<string, string> }> = {
-    stage: { value: stage }, imageGateway: { value: gateway }, imageOrchestrator: { value: orchestrator },
-    imageKernelMemory: { value: memory }, imageMcp: { value: mcp },
-    identityNames: { value: {
-      gateway: requiredEnvironment(env, 'GATEWAY_IDENTITY_NAME'),
-      orchestrator: requiredEnvironment(env, 'ORCHESTRATOR_IDENTITY_NAME'),
-      kernelmemory: requiredEnvironment(env, 'KERNEL_MEMORY_IDENTITY_NAME'),
-      mcpserver: requiredEnvironment(env, 'MCP_IDENTITY_NAME'),
-    } },
+  const parameters: Record<string, { value: string | boolean }> = {
+    stage: { value: stage }, imageHost: { value: host },
   };
   for (const [parameter, name] of Object.entries(requiredSettings)) parameters[parameter] = { value: requiredEnvironment(env, name) };
   for (const [parameter, name] of Object.entries(optionalSettings)) parameters[parameter] = { value: env[name] ?? '' };
+  for (const [parameter, name] of Object.entries(omittedWhenEmptySettings)) {
+    if (env[name]) parameters[parameter] = { value: env[name] };
+  }
+  for (const [parameter, name] of Object.entries(booleanSettings)) {
+    const setting = env[name];
+    if (setting === undefined) continue;
+    if (setting !== 'true' && setting !== 'false') throw new UsageError(`${name} must be true or false.`);
+    parameters[parameter] = { value: setting === 'true' };
+  }
   const temporary = mkdtempSync(join(tmpdir(), 'myaiagent-deployment-'));
   try {
     const file = join(temporary, 'parameters.json');
     writeFileSync(file, JSON.stringify(parameters), { mode: 0o600 });
     const result = run('az', ['deployment', 'group', 'create', '--only-show-errors',
       '--name', `myaiagent-${stage}-${env.GITHUB_RUN_ID || 'local'}`, '--resource-group', resourceGroup,
-      '--template-file', 'infra/apps.bicep', '--parameters', `@${file}`,
-      '--query', 'properties.outputs.gatewayFqdn.value', '--output', 'tsv'],
+      '--template-file', 'infra/monolith.bicep', '--parameters', `@${file}`,
+      '--query', 'properties.outputs.hostFqdn.value', '--output', 'tsv'],
     { env, encoding: 'utf8', shell: false, timeout: 30 * 60_000, maxBuffer: 1024 * 1024 });
     if (result.status !== 0 || result.error || result.signal) {
       throw new Error('Azure deployment failed; inspect the deployment in Azure. No command output was printed.');

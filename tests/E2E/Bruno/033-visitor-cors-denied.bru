@@ -1,0 +1,40 @@
+meta {
+  name: visitor-cors-denied
+  type: http
+  seq: 33
+}
+
+options {
+  url: {{gatewayUrl}}/api/public/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Origin: https://not-allowed.invalid
+  Access-Control-Request-Method: GET
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-cors-denied contract", function () {
+    helper.check(!res.getHeaders()['access-control-allow-origin'], 'Unexpected CORS permission.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor cors denied.
+}

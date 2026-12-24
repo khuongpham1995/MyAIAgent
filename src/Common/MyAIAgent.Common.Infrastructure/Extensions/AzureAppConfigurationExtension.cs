@@ -15,8 +15,30 @@ namespace MyAIAgent.Common.Infrastructure.Extensions;
 
 public static class AzureAppConfigurationExtension
 {
+    public static IHostApplicationBuilder AddAzureAppConfigurationForHost(this IHostApplicationBuilder builder)
+    {
+        if (!builder.Configuration.GetValue<bool>("AppConfiguration:Enabled"))
+            return builder;
+
+        var endpointValue = builder.Configuration["AppConfiguration:Endpoint"];
+        if (string.IsNullOrWhiteSpace(endpointValue) && builder.Environment.IsDevelopment())
+            return builder;
+
+        var endpoint = AzureCredentialFactory.RequireHttpsEndpoint(endpointValue, "AppConfiguration:Endpoint");
+        var credential = AzureCredentialFactory.Create(builder.Configuration, builder.Environment.IsDevelopment());
+        var label = builder.Configuration["AppConfiguration:Label"] ?? builder.Environment.EnvironmentName;
+        var remote = new ConfigurationBuilder().AddAzureAppConfiguration(options =>
+            ConfigureHostRemoteSettings(options, endpoint, credential, label));
+        InsertBeforeLocalOverrides(builder.Configuration, remote.Sources.Single());
+        builder.Services.AddAzureAppConfiguration();
+        return builder;
+    }
+
     public static IHostApplicationBuilder AddAzureAppConfiguration(this IHostApplicationBuilder builder)
     {
+        if (!builder.Configuration.GetValue<bool>("AppConfiguration:Enabled"))
+            return builder;
+
         var endpointValue = builder.Configuration["AppConfiguration:Endpoint"];
         if (string.IsNullOrWhiteSpace(endpointValue) && builder.Environment.IsDevelopment())
             return builder;
@@ -52,6 +74,28 @@ public static class AzureAppConfigurationExtension
                 .SetRefreshInterval(TimeSpan.FromSeconds(30)));
     }
 
+    internal static void ConfigureHostRemoteSettings(
+        AzureAppConfigurationOptions options, Uri endpoint, TokenCredential credential, string label,
+        Action<AzureAppConfigurationKeyVaultOptions>? configureKeyVault = null)
+    {
+        string[] prefixes = ["Gateway:", "Orchestrator:", "KernelMemory:", "McpServer:"];
+        options.Connect(endpoint, credential);
+        foreach (var prefix in prefixes)
+            options.Select(prefix + "*", label);
+
+        // The combined process retains each module prefix so unrelated settings never collide.
+        options.ConfigureKeyVault(vault =>
+        {
+            vault.SetCredential(credential);
+            configureKeyVault?.Invoke(vault);
+        }).ConfigureRefresh(refresh =>
+        {
+            foreach (var prefix in prefixes)
+                refresh.Register(prefix + "Sentinel", label, refreshAll: true);
+            refresh.SetRefreshInterval(TimeSpan.FromSeconds(30));
+        });
+    }
+
     internal static void InsertBeforeLocalOverrides(IConfigurationManager configuration, IConfigurationSource remote)
     {
         // Deployment secrets, developer secrets, environment variables and command-line values retain priority over AAC.
@@ -66,5 +110,7 @@ public static class AzureAppConfigurationExtension
 
     public static IApplicationBuilder UseAzureAppConfigurationWhenConfigured(
         this IApplicationBuilder app, IConfiguration configuration) =>
-        string.IsNullOrWhiteSpace(configuration["AppConfiguration:Endpoint"]) ? app : app.UseAzureAppConfiguration();
+        !configuration.GetValue<bool>("AppConfiguration:Enabled")
+            || string.IsNullOrWhiteSpace(configuration["AppConfiguration:Endpoint"])
+            ? app : app.UseAzureAppConfiguration();
 }

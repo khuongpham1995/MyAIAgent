@@ -6,6 +6,9 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Services/" />
+  <Folder Name="/Host/">
+    <Project Path="Host/MyAIAgent.Host/MyAIAgent.Host.csproj" />
+  </Folder>
   <Folder Name="/Aspire/">
     <Project Path="Aspire/MyAIAgent.All/MyAIAgent.All.csproj" />
   </Folder>
@@ -43,6 +46,9 @@
     <Project Path="Services/Orchestrator/MyAIAgent.Orchestrator.Presentation/MyAIAgent.Orchestrator.Presentation.csproj" />
   </Folder>
   <Folder Name="/Tests/" />
+  <Folder Name="/Tests/Host/">
+    <Project Path="../tests/Host/MyAIAgent.Host.Tests/MyAIAgent.Host.Tests.csproj" />
+  </Folder>
   <Folder Name="/Tests/Services/" />
   <Folder Name="/Tests/Services/Gateway/">
     <Project Path="../tests/Services/Gateway/MyAIAgent.Gateway.Tests/MyAIAgent.Gateway.Tests.csproj" />

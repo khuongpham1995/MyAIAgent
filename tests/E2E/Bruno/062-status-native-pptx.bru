@@ -1,0 +1,50 @@
+meta {
+  name: status-native-pptx
+  type: http
+  seq: 62
+}
+
+get {
+  url: {{kernelMemoryUrl}}/upload-status?index={{indexName}}&documentId={{documentId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+script:pre-request {
+  const helper = require("./helpers/runtime.cjs");
+  req.setHeader(bru.getProcessEnv('E2E_KERNEL_MEMORY_HEADER') || 'Authorization', bru.getVar('kernelMemoryKey'));
+
+}
+
+script:post-response {
+  const helper = require("./helpers/runtime.cjs");
+  helper.check(res.getStatus() === 200 || res.getStatus() === 404, 'Upload status request failed.');
+  await helper.poll(bru, 'status-native-pptx', res.getStatus() === 200 && res.getBody()?.completed === true && res.getBody()?.document_id === bru.getVar('documentId'));
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("status-native-pptx contract", function () {
+    helper.check(status === 200 || status === 404, 'Unexpected pipeline status.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. status native pptx.
+}

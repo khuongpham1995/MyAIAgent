@@ -7,3 +7,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("MyAIAgent.Gateway.Tests")]
+[assembly: InternalsVisibleTo("MyAIAgent.Host.Tests")]

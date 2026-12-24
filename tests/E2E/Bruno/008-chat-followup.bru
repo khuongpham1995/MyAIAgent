@@ -1,0 +1,57 @@
+meta {
+  name: chat-followup
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{gatewayUrl}}/api/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+body:json {
+  {
+    "sessionId": "{{sessionId}}",
+    "userMessage": "Say goodbye briefly.",
+    "agentId": "{{agentId}}"
+  }
+}
+
+script:pre-request {
+  const helper = require("./helpers/runtime.cjs");
+  helper.begin(bru, 'conversation', 'followupOperation');
+}
+
+script:post-response {
+  const helper = require("./helpers/runtime.cjs");
+  helper.capture(bru, res, 'conversation', 'followupSessionId', 'followupOperation');
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("chat-followup contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const data = helper.envelope(res); helper.check(data.sessionId === bru.getVar('sessionId') && typeof data.reply === 'string' && data.reply.trim().length > 0, 'Followup contract failed.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. chat followup.
+}

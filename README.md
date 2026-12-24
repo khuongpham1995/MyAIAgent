@@ -132,7 +132,7 @@ See [document ingestion and RAG](docs/architecture.md#document-ingestion-and-rag
 
 ### 1. Build and verify
 
-Install **.NET 10 SDK** and **Node.js 20.6+**, then run from the repository root:
+Install **.NET 10 SDK** and **Node.js 22.13+**, then run from the repository root:
 
 ```bash
 npm ci --ignore-scripts

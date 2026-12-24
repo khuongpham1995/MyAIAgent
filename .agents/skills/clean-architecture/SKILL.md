@@ -13,7 +13,7 @@ description: >
 
 ## Overview
 
-Four backend services, each with four layers. `MyAIAgent.Common.*` provides shared base types and infrastructure helpers.
+Three business modules and the Gateway edge module retain their four layers. `src/Host/MyAIAgent.Host` is the single deployed composition root; the four standalone Presentation projects remain buildable for development. `MyAIAgent.Common.*` provides shared base types and infrastructure helpers.
 
 ```
 Common.Domain ← Common.Application ← Common.Infrastructure
@@ -73,3 +73,7 @@ Each service has:
 Mapper conventions → `.agents/rules/dotnet/mapping.md`
 MCP tool registration → `.agents/rules/dotnet/mcp.md`
 MediatR handler patterns → `.agents/skills/mediatr-cqrs/SKILL.md`
+
+## Modular host
+
+Only `src/Host/MyAIAgent.Host` may reference multiple module Presentation, Application and Infrastructure projects. It owns HTTP routing, authentication, Kestrel limits, shared MediatR behaviors and Mapster configuration. Host adapters implement Gateway ports and dispatch directly into module application boundaries. Module projects remain independent of sibling modules. Internal Orchestrator, KernelMemory and MCP HTTP routes are not mounted by the host.

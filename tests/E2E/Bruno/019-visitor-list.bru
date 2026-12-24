@@ -1,0 +1,40 @@
+meta {
+  name: visitor-list
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{gatewayUrl}}/api/public/conversations?page=1&pageSize=50
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenA}}
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-list contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const data = helper.envelope(res); helper.check(Array.isArray(data) && data.some(c => c.sessionId === bru.getVar('visitorSessionId')), 'Created conversation missing from list.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor list.
+}

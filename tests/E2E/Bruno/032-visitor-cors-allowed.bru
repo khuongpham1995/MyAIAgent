@@ -1,0 +1,42 @@
+meta {
+  name: visitor-cors-allowed
+  type: http
+  seq: 32
+}
+
+options {
+  url: {{gatewayUrl}}/api/public/conversations
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Origin: {{allowedOrigin}}
+  Access-Control-Request-Method: GET
+  Access-Control-Request-Headers: authorization
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-cors-allowed contract", function () {
+    expect(res.getStatus()).to.equal(204);
+    helper.check(res.getHeaders()['access-control-allow-origin'] === bru.getVar('allowedOrigin'), 'Allowed CORS origin missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor cors allowed.
+}

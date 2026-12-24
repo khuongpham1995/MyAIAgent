@@ -1,0 +1,19 @@
+<!-- Composes service modules without publishing their standalone configuration files. -->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>MyAIAgent-Modular-Host</UserSecretsId>
+    <!-- Module content is not Host content; assemblies still flow through normal project references. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+    <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Services/Gateway/MyAIAgent.Gateway.Presentation/MyAIAgent.Gateway.Presentation.csproj" />
+    <ProjectReference Include="../../Services/Orchestrator/MyAIAgent.Orchestrator.Infrastructure/MyAIAgent.Orchestrator.Infrastructure.csproj" />
+    <ProjectReference Include="../../Services/KernelMemory/MyAIAgent.KernelMemory.Infrastructure/MyAIAgent.KernelMemory.Infrastructure.csproj" />
+    <ProjectReference Include="../../Services/McpServer/MyAIAgent.McpServer.Presentation/MyAIAgent.McpServer.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../Services/Gateway/MyAIAgent.Gateway.Client/OpenApi/openapi.json" LogicalName="MyAIAgent.Host.OpenApi.json" />
+    <Content Update="appsettings*.json" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

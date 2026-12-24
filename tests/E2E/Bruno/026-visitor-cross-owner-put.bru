@@ -1,0 +1,46 @@
+meta {
+  name: visitor-cross-owner-put
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{gatewayUrl}}/api/public/conversations/{{visitorSessionId}}/title
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenB}}
+}
+
+body:json {
+  {
+    "title": "Cross-owner attempt"
+  }
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-cross-owner-put contract", function () {
+    expect(res.getStatus()).to.equal(404);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor cross owner put.
+}

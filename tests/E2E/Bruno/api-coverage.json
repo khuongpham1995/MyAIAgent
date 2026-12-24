@@ -1,0 +1,68 @@
+{
+  "GET /health/live": [
+    "001-health-live.bru"
+  ],
+  "GET /health/ready": [
+    "002-health-ready.bru"
+  ],
+  "POST /api/admin/agents": [
+    "003-agent-create.bru"
+  ],
+  "GET /api/admin/agents": [
+    "004-agents-list.bru"
+  ],
+  "GET /api/admin/tools": [
+    "006-tools-discovery.bru"
+  ],
+  "POST /api/chat": [
+    "007-chat-create.bru"
+  ],
+  "POST /sse/chat": [
+    "010-chat-stream.bru"
+  ],
+  "GET /api/conversations": [
+    "011-normal-list.bru"
+  ],
+  "GET /api/conversations/{id}": [
+    "012-normal-detail.bru"
+  ],
+  "PUT /api/conversations/{id}/title": [
+    "013-normal-rename.bru"
+  ],
+  "DELETE /api/conversations/{id}": [
+    "016-normal-delete.bru"
+  ],
+  "POST /sse/public/chat": [
+    "018-visitor-chat.bru"
+  ],
+  "GET /api/public/conversations": [
+    "019-visitor-list.bru"
+  ],
+  "GET /api/public/conversations/{id}": [
+    "020-visitor-detail.bru"
+  ],
+  "PUT /api/public/conversations/{id}/title": [
+    "021-visitor-rename.bru"
+  ],
+  "DELETE /api/public/conversations/{id}": [
+    "029-visitor-delete.bru"
+  ],
+  "POST /api/admin/documents": [
+    "034-upload-image-jpg.bru",
+    "037-upload-image-png.bru",
+    "040-upload-image-tiff.bru",
+    "043-upload-image-bmp.bru",
+    "046-upload-image-heic.bru",
+    "049-upload-scan-two-page-pdf.bru",
+    "052-upload-native-pdf.bru",
+    "055-upload-native-docx.bru",
+    "058-upload-native-xlsx.bru",
+    "061-upload-native-pptx.bru",
+    "064-upload-native-html.bru",
+    "067-upload-scan-three-page-pdf.bru",
+    "069-upload-over-4mib-tiff.bru"
+  ],
+  "DELETE /api/admin/agents/{id}": [
+    "071-agent-delete.bru"
+  ]
+}

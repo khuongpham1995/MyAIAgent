@@ -1,11 +1,12 @@
 /**
  * MyAIAgent | Gateway · Tests
  *
- * Verifies AAC insertion preserves local configuration override precedence.
+ * Verifies AAC opt-in, middleware activation, validation, and local override precedence.
  */
 
 using FluentAssertions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using MyAIAgent.Common.Infrastructure.Extensions;
@@ -19,6 +20,11 @@ public sealed class AzureAppConfigurationExtensionTests
     {
         // Arrange
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppConfiguration:Enabled"] = "true",
+        });
 
         // Act
         builder.AddAzureAppConfiguration();
@@ -35,6 +41,11 @@ public sealed class AzureAppConfigurationExtensionTests
     {
         // Arrange
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppConfiguration:Enabled"] = "true",
+        });
 
         // Act
         var action = () => builder.AddAzureAppConfiguration();
@@ -51,8 +62,10 @@ public sealed class AzureAppConfigurationExtensionTests
     {
         // Arrange
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["AppConfiguration:Enabled"] = "true",
             ["AppConfiguration:Endpoint"] = endpoint,
         });
 
@@ -62,6 +75,77 @@ public sealed class AzureAppConfigurationExtensionTests
         // Assert
         action.Should().Throw<InvalidOperationException>().WithMessage("*AppConfiguration:Endpoint*");
     }
+
+    [Theory]
+    [InlineData(null, "https://configuration.azconfig.io/")]
+    [InlineData("false", "https://configuration.azconfig.io/")]
+    [InlineData("false", "not-an-endpoint")]
+    public void AddAzureAppConfiguration_WhenDisabledInProduction_ShouldPreserveLocalConfigurationAndRegistrations(
+        string? enabled, string endpoint)
+    {
+        // Arrange
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Setting"] = "default-value" });
+        var localSettings = new Dictionary<string, string?>
+        {
+            ["AppConfiguration:Endpoint"] = endpoint,
+            ["AppConfiguration:KeyPrefix"] = "Other*",
+            ["AzureIdentity:ClientId"] = null,
+            ["Setting"] = "local-value",
+        };
+        if (enabled is not null)
+            localSettings["AppConfiguration:Enabled"] = enabled;
+        builder.Configuration.AddInMemoryCollection(localSettings);
+        var originalSources = builder.Configuration.Sources.ToArray();
+        var originalServices = builder.Services.ToArray();
+
+        // Act
+        builder.AddAzureAppConfiguration();
+
+        // Assert
+        builder.Configuration.Sources.Should().Equal(originalSources);
+        builder.Services.Should().Equal(originalServices);
+        builder.Configuration["Setting"].Should().Be("local-value");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    public async Task UseAzureAppConfigurationWhenConfigured_WhenDisabledWithEndpoint_ShouldExecutePipeline(
+        string? enabled)
+    {
+        // Arrange
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.Sources.Clear();
+        var localSettings = new Dictionary<string, string?>
+        {
+            ["AppConfiguration:Endpoint"] = "https://configuration.azconfig.io/",
+            ["AppConfiguration:KeyPrefix"] = "Other*",
+            ["AzureIdentity:ClientId"] = null,
+        };
+        if (enabled is not null)
+            localSettings["AppConfiguration:Enabled"] = enabled;
+        builder.Configuration.AddInMemoryCollection(localSettings);
+        builder.AddAzureAppConfiguration();
+        using var app = builder.Build();
+        var pipeline = new ApplicationBuilder(app.Services);
+        pipeline.UseAzureAppConfigurationWhenConfigured(app.Configuration);
+        pipeline.Run(context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+            return Task.CompletedTask;
+        });
+        var request = pipeline.Build();
+        var context = new DefaultHttpContext { RequestServices = app.Services };
+
+        // Act
+        await request(context);
+
+        // Assert
+        context.Response.StatusCode.Should().Be(StatusCodes.Status204NoContent);
+    }
+
     [Fact]
     public void InsertBeforeLocalOverrides_WhenRemoteSettingsConflict_ShouldPreserveDeploymentSecrets()
     {
@@ -91,6 +175,7 @@ public sealed class AzureAppConfigurationExtensionTests
             folder.Delete(true);
         }
     }
+
     [Theory]
     [InlineData("Other*")]
     [InlineData("Gateway,*:")]
@@ -98,8 +183,10 @@ public sealed class AzureAppConfigurationExtensionTests
     {
         // Arrange
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["AppConfiguration:Enabled"] = "true",
             ["AppConfiguration:Endpoint"] = "https://configuration.azconfig.io/",
             ["AppConfiguration:KeyPrefix"] = prefix,
         });
@@ -116,8 +203,10 @@ public sealed class AzureAppConfigurationExtensionTests
     {
         // Arrange
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["AppConfiguration:Enabled"] = "true",
             ["AppConfiguration:Endpoint"] = "https://configuration.azconfig.io/",
             ["AzureIdentity:ClientId"] = null,
         });

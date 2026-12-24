@@ -1,4 +1,4 @@
-# Installs the SDK and locked automation dependencies needed by the shared quality gate.
+# Installs the SDK and locked automation dependencies needed by the shared quality gate, including tests/Host/MyAIAgent.Host.Tests.
 
 name: Prepare solution for testing
 description: Install the Node.js and .NET SDK versions used by the quality gate.
@@ -8,7 +8,7 @@ runs:
   steps:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: '20'
+        node-version: '22'
     - name: Install automation dependencies
       shell: bash
       run: npm ci --ignore-scripts
