@@ -34,7 +34,8 @@ public sealed class AgentToolSet(IReadOnlyList<AITool> tools, params IAsyncDispo
 }
 
 public sealed class AgentHelper(HttpClient httpClient, ILogger<AgentHelper> logger,
-    McpServiceClientSettings settings, IHttpClientFactory clientFactory)
+    McpServiceClientSettings settings, IHttpClientFactory clientFactory,
+    IInProcessMcpClientFactory? inProcessClientFactory = null)
     : IAgentHelper
 {
     public const string ExternalClientName = "external-mcp";
@@ -47,22 +48,37 @@ public sealed class AgentHelper(HttpClient httpClient, ILogger<AgentHelper> logg
         HttpClientTransport? transport = null;
         McpClient? mcpClient = null;
         HttpClient? externalClient = null;
+        IInProcessMcpSession? inProcessSession = null;
 
         try
         {
-            if (!settings.IsAllowedEndpoint(agent.McpServerEndpoint))
+            if (!Uri.TryCreate(agent.McpServerEndpoint, UriKind.Absolute, out var endpoint))
                 throw new OutboundDestinationBlockedException("agent-endpoint");
-            var endpoint = new Uri(agent.McpServerEndpoint);
-            var isTrusted = settings.IsTrustedEndpoint(endpoint);
-            if (!isTrusted)
-                externalClient = clientFactory.CreateClient(ExternalClientName);
-            transport = new HttpClientTransport(
-                new HttpClientTransportOptions
-                {
-                    Endpoint = endpoint,
-                    TransportMode = isTrusted ? HttpTransportMode.StreamableHttp : HttpTransportMode.AutoDetect
-                }, externalClient ?? httpClient);
-            mcpClient = await McpClient.CreateAsync(transport, cancellationToken: cancellationToken);
+
+            var useInProcess = inProcessClientFactory?.IsTrustedEndpoint(endpoint) == true;
+            if (useInProcess)
+            {
+                inProcessSession = await inProcessClientFactory!.ConnectAsync(cancellationToken);
+                mcpClient = inProcessSession.Client;
+            }
+            else
+            {
+                if (!settings.IsAllowedEndpoint(agent.McpServerEndpoint))
+                    throw new OutboundDestinationBlockedException("agent-endpoint");
+                var useTrustedHttp = settings.IsTrustedEndpoint(endpoint);
+                // Hosted in process, the trusted origin is this application; never open an HTTP connection to it.
+                if (useTrustedHttp && inProcessClientFactory is not null)
+                    throw new OutboundDestinationBlockedException("agent-endpoint");
+                if (!useTrustedHttp)
+                    externalClient = clientFactory.CreateClient(ExternalClientName);
+                transport = new HttpClientTransport(
+                    new HttpClientTransportOptions
+                    {
+                        Endpoint = endpoint,
+                        TransportMode = useTrustedHttp ? HttpTransportMode.StreamableHttp : HttpTransportMode.AutoDetect
+                    }, externalClient ?? httpClient);
+                mcpClient = await McpClient.CreateAsync(transport, cancellationToken: cancellationToken);
+            }
             var mcpTools = await mcpClient.ListToolsAsync(cancellationToken: cancellationToken);
 
             var enabledNames = agent.AgentTools
@@ -70,26 +86,33 @@ public sealed class AgentHelper(HttpClient httpClient, ILogger<AgentHelper> logg
                 .Select(t => t.Name)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var sources = isTrusted ? new WebResearchSources() : null;
+            var sources = useInProcess || settings.IsTrustedEndpoint(endpoint) ? new WebResearchSources() : null;
             var filtered = mcpTools.Where(tool => enabledNames.Contains(tool.Name))
                 .Select(tool => sources is not null && WebResearchSources.IsWebTool(tool.Name)
                     ? (AITool)new WebResearchFunction(tool, sources)
                     : tool).ToArray();
 
+            if (inProcessSession is not null)
+                return new AgentToolSet(filtered, inProcessSession) { ResearchSources = sources };
+
+            if (transport is null || mcpClient is null)
+                throw new InvalidOperationException("MCP HTTP transport initialization did not complete.");
             return externalClient is null
                 ? new AgentToolSet(filtered, transport, mcpClient) { ResearchSources = sources }
                 : new AgentToolSet(filtered, new AsyncClientOwner(externalClient), transport, mcpClient);
         }
         catch (OperationCanceledException)
         {
-            await DisposeQuietlyAsync(mcpClient);
+            await DisposeQuietlyAsync(inProcessSession);
+            if (inProcessSession is null) await DisposeQuietlyAsync(mcpClient);
             await DisposeQuietlyAsync(transport);
             externalClient?.Dispose();
             throw;
         }
         catch (Exception ex) when (OutboundDestinationBlockedException.Find(ex) is not null)
         {
-            await DisposeQuietlyAsync(mcpClient);
+            await DisposeQuietlyAsync(inProcessSession);
+            if (inProcessSession is null) await DisposeQuietlyAsync(mcpClient);
             await DisposeQuietlyAsync(transport);
             externalClient?.Dispose();
             var reason = OutboundDestinationBlockedException.Find(ex)!.Reason;
@@ -98,7 +121,8 @@ public sealed class AgentHelper(HttpClient httpClient, ILogger<AgentHelper> logg
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            await DisposeQuietlyAsync(mcpClient);
+            await DisposeQuietlyAsync(inProcessSession);
+            if (inProcessSession is null) await DisposeQuietlyAsync(mcpClient);
             await DisposeQuietlyAsync(transport);
             externalClient?.Dispose();
             // Chat and streaming handlers already turn HTTP failures into safe errors without committing a turn.
@@ -113,7 +137,8 @@ public sealed class AgentHelper(HttpClient httpClient, ILogger<AgentHelper> logg
             logger.LogError("MCP discovery failed for agent {AgentId}: {FailureType}", agent.Id, ex.GetType().Name);
         }
 
-        await DisposeQuietlyAsync(mcpClient);
+        await DisposeQuietlyAsync(inProcessSession);
+        if (inProcessSession is null) await DisposeQuietlyAsync(mcpClient);
         await DisposeQuietlyAsync(transport);
         externalClient?.Dispose();
         return AgentToolSet.Empty;

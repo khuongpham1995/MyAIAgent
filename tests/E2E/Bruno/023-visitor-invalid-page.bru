@@ -1,0 +1,40 @@
+meta {
+  name: visitor-invalid-page
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{gatewayUrl}}/api/public/conversations?page=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenA}}
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-invalid-page contract", function () {
+    expect(res.getStatus()).to.equal(400);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor invalid page.
+}

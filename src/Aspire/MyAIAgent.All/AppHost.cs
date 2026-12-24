@@ -1,26 +1,34 @@
 /**
  * MyAIAgent | Aspire · AppHost
  *
- * Composes the four local service processes and their references for the Aspire dashboard.
+ * Runs the modular Host by default, with an optional standalone service topology for local diagnosis.
  */
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var mcpServer = builder.AddProject<Projects.MyAIAgent_McpServer_Presentation>("mcp-server")
-    .WithExternalHttpEndpoints();
+if (bool.TryParse(builder.Configuration["UseStandaloneServices"], out var useStandaloneServices) && useStandaloneServices)
+{
+    var mcpServer = builder.AddProject<Projects.MyAIAgent_McpServer_Presentation>("mcp-server")
+        .WithExternalHttpEndpoints();
 
-var kernelMemory = builder.AddProject<Projects.MyAIAgent_KernelMemory_Presentation>("kernel-memory")
-    .WithExternalHttpEndpoints();
+    var kernelMemory = builder.AddProject<Projects.MyAIAgent_KernelMemory_Presentation>("kernel-memory")
+        .WithExternalHttpEndpoints();
 
-var orchestrator = builder.AddProject<Projects.MyAIAgent_Orchestrator_Presentation>("orchestrator")
-    .WithExternalHttpEndpoints()
-    .WithReference(mcpServer)
-    .WithReference(kernelMemory);
+    var orchestrator = builder.AddProject<Projects.MyAIAgent_Orchestrator_Presentation>("orchestrator")
+        .WithExternalHttpEndpoints()
+        .WithReference(mcpServer)
+        .WithReference(kernelMemory);
 
-builder.AddProject<Projects.MyAIAgent_Gateway_Presentation>("gateway")
-    .WithExternalHttpEndpoints()
-    .WithReference(orchestrator)
-    .WithReference(kernelMemory)
-    .WithReference(mcpServer);
+    builder.AddProject<Projects.MyAIAgent_Gateway_Presentation>("gateway")
+        .WithExternalHttpEndpoints()
+        .WithReference(orchestrator)
+        .WithReference(kernelMemory)
+        .WithReference(mcpServer);
+}
+else
+{
+    builder.AddProject<Projects.MyAIAgent_Host>("myaiagent")
+        .WithExternalHttpEndpoints();
+}
 
 builder.Build().Run();

@@ -9,7 +9,7 @@ the former flat paths. Existing user-secrets remain available because `UserSecre
 
 ## 1. Build before connecting providers
 
-Install Git, .NET 10 SDK, Node.js 20.6+, and Azure CLI. From the repository root:
+Install Git, .NET 10 SDK, Node.js 22.13+, and Azure CLI. From the repository root:
 
 ```bash
 npm ci --ignore-scripts
@@ -157,7 +157,7 @@ Entries must be HTTPS origins without credentials, paths, queries, fragments, or
 
 ### Optional AAC
 
-Set `AppConfiguration:Endpoint` and `AppConfiguration:Label=Development` per consuming project; an empty endpoint keeps AAC off locally. Avoid AppHost environment secrets shared with all children.
+AAC defaults to off in every environment. To enable it locally, set `AppConfiguration:Enabled=true`, `AppConfiguration:Endpoint`, and `AppConfiguration:Label=Development` in each consuming project's user-secrets. A missing or false enable flag skips AAC even when an endpoint is configured; Development also permits an empty endpoint. Avoid AppHost environment secrets shared with all children.
 
 Prefixes (`Gateway:`, `Orchestrator:`, `KernelMemory:`, `McpServer:`) are removed once during import:
 
@@ -337,3 +337,57 @@ COSMOS_TEST_ENDPOINT='https://<cosmos-account>.documents.azure.com/' \
 ```
 
 Tests write temporary test-database records. Report failures and skips honestly; process health is not persistence verification.
+
+## Local Bruno end-to-end tests
+
+The opt-in Bruno collection in `tests/E2E/Bruno/` exercises the 18 Gateway OpenAPI operations and directly checks KernelMemory upload status, OCR content, search, and deletion. It calls the four local Development services while they use your real Azure dev subscription. It does not test Entra roles or normal-user isolation: Gateway Development requests share `development:anonymous`. Visitor JWT ownership remains enforced and is tested with two run-specific subjects. The public-chat agent is preconfigured once and is not changed by the suite.
+
+Use Node.js 22.13 or later for Bruno 4.3.0. `npm ci --ignore-scripts` installs the exact CLI version; no global Bruno is needed. Ordinary `npm run quality` runs only the offline runner tests. Live Azure calls happen only with `npm run e2e:local`.
+
+Configure the four services as above and start them as separate processes (Development launch profiles, or Aspire with `UseStandaloneServices=true`). The default Aspire topology is one Host process, which does not mount the KernelMemory, Orchestrator or MCP routes this suite calls, so this suite does not exercise the Host. In KernelMemory user-secrets, set `KernelMemory:Ocr:Enabled=true`, `KernelMemory:Ocr:Tier=F0` (or `S0`), `KernelMemory:Ocr:Endpoint` to your HTTPS Document Intelligence endpoint, and valid `KernelMemory:Ocr:Auth` plus key or managed identity. Keep Azure Blob document storage persistent. In Gateway user-secrets, configure `PublicChat:Jwt:Issuer`, `PublicChat:Jwt:Audience`, `PublicChat:Jwt:SigningKey` (32 or more UTF-8 bytes), `PublicChat:AllowedOrigins:0`, and `PublicChat:AgentId` pointing to an existing dev-only agent. The test runner must receive the same signing parameters, but never persists them. Confirm that every service really loads the `myaiagent-test` Cosmos database and Search index; health endpoints do not prove this.
+
+From the repository root, in a terminal with Node 22 and the already-running Aspire services, set the following process variables privately:
+
+| Variable | Value |
+| --- | --- |
+| `E2E_DEV_RESOURCES_CONFIRMED` | `yes`, after checking your dev-only Cosmos, Search, OpenAI, Blob, OCR, and public-agent configuration |
+| `E2E_INDEX_NAME` | `myaiagent-test` |
+| `E2E_OCR_TIER` | `F0` or `S0`, matching KernelMemory |
+| `E2E_KERNEL_MEMORY_KEY` | Active local KernelMemory service key |
+| `E2E_VISITOR_ISSUER`, `E2E_VISITOR_AUDIENCE`, `E2E_VISITOR_SIGNING_KEY` | Same values as Gateway public chat user-secrets |
+| `E2E_PUBLIC_AGENT_ID` | Existing dev public-chat agent ID |
+| `E2E_ALLOWED_ORIGIN` | One origin configured in Gateway `PublicChat:AllowedOrigins` |
+
+`E2E_GATEWAY_URL`, `E2E_ORCHESTRATOR_URL`, `E2E_KERNEL_MEMORY_URL`, and `E2E_MCP_URL` default to the launch-profile HTTP loopback ports 5200, 5100, 5227, and 5255; override them when Aspire assigns different local ports. `E2E_KERNEL_MEMORY_HEADER` defaults to `Authorization`. HTTPS roots require a trusted CA; the runner never disables TLS validation. Do not put credentials in `.bru`, shell history, or tracked `.env` files.
+
+```bash
+npm run e2e:local
+```
+
+The suite uses unique IDs and exact cleanup. `artifacts/e2e/<run>/manifest.json` records owned IDs, pending create operations, and cleanup results without credentials or document content. A timed-out create may leave an unknown server ID and yields `INCOMPLETE`; inspect that manifest and the local service logs before manual recovery. To retry cleanup of known IDs after fixing a service:
+
+```bash
+npm run e2e:cleanup -- artifacts/e2e/<run>/manifest.json
+```
+
+The sanitized `summary.json` reports PASS, FAIL, BLOCKED, or INCOMPLETE. F0 over-limit fixtures are checked only when `E2E_OCR_TIER=F0`; S0 runs omit those F0-specific assertions. Azure model and OCR calls consume quota and can vary in latency. No E2E PASS is claimed if prerequisites are missing or the live run has not been executed.
+
+
+## Run the modular Host
+
+Use `dotnet run --project src/Host/MyAIAgent.Host` from the repository root, or run
+`src/Aspire/MyAIAgent.All` (the default topology is one Host process). Set
+`UseStandaloneServices=true` in the Aspire configuration only when diagnosing the
+legacy four-process topology. No Azure resources are created or started by these commands.
+
+Configure local secrets under the Host's user-secrets ID. Prefix existing service keys with
+the module name: `Orchestrator:CosmosDb:Endpoint`, `Orchestrator:AiProvider:Type`,
+`McpServer:Tavily:ApiKey`, and `KernelMemory:KernelMemory:Services:AzureOpenAIText:*`.
+Development Cosmos settings must target `myaiagent-test`. `AppConfiguration:Enabled` is
+false by default. If enabled, AAC imports all four module prefixes and local secrets,
+environment variables and command-line settings still take precedence.
+
+Development document ingestion is InProcess. Production requires AzureBlobs and
+Distributed orchestration. The local Host exposes the same Gateway routes and optional
+`/scalar/kyle-ai-agent` documentation; internal module HTTP endpoints are absent.
+`dotnet test tests/Host/MyAIAgent.Host.Tests` uses fake providers and never calls Azure.

@@ -1,0 +1,11 @@
+meta {
+  name: MyAIAgent Local E2E
+}
+
+script:pre-request {
+  require('./helpers/runtime.cjs').setup(bru);
+}
+
+docs {
+  MyAIAgent | Local E2E. Start with npm run e2e:local; secrets stay in process environment.
+}

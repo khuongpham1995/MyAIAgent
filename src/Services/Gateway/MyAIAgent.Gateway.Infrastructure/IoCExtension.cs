@@ -17,6 +17,14 @@ namespace MyAIAgent.Gateway.Infrastructure;
 
 public static class IoCExtension
 {
+    public static void AddInfrastructureModule(this IServiceCollection services)
+    {
+        // The Host supplies all downstream ports through in-process adapters.
+        services.AddTransientAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddScopedAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddSingletonAsMatchingInterfaces(typeof(IoCExtension).Assembly);
+    }
+
     public static void AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool isDevelopment)
     {
         services

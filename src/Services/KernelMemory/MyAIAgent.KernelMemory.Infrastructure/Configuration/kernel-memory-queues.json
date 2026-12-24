@@ -1,0 +1,12 @@
+[
+  "extract",
+  "partition",
+  "summarize",
+  "gen-embeddings",
+  "save-records",
+  "private-delete-document",
+  "private-delete-index",
+  "delete-generated-files",
+  "gen-embeddings-parallel",
+  "summarize-parallel"
+]

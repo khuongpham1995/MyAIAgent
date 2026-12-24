@@ -14,9 +14,9 @@ import { readTrx } from './trx.ts';
 import type { QualityReport, ToolRunner } from './types.ts';
 export { repoRoot } from './candidate.ts';
 
-export const services = ['Gateway', 'Orchestrator', 'KernelMemory', 'McpServer', 'ConsoleClient'];
+export const services = ['Gateway', 'Orchestrator', 'KernelMemory', 'McpServer', 'ConsoleClient', 'Host'];
 export const testProject = (service: string): string => {
-  const directory = service === 'ConsoleClient' ? 'tests/Clients' : `tests/Services/${service}`;
+  const directory = service === 'Host' ? 'tests/Host' : service === 'ConsoleClient' ? 'tests/Clients' : `tests/Services/${service}`;
   return `${directory}/MyAIAgent.${service}.Tests/MyAIAgent.${service}.Tests.csproj`;
 };
 const solution = 'src/MyAIAgent.slnx';
@@ -28,7 +28,7 @@ export function parseOptions(args: string[]): QualityOptions {
   while (args.length) {
     const key = args.shift();
     if ((key !== '--project' && key !== '--base') || !args.length || args[0].startsWith('--') || options[key === '--project' ? 'project' : 'base']) {
-      throw new Error('Usage: npm run quality -- [--project Gateway|Orchestrator|KernelMemory|McpServer|ConsoleClient] [--base <merge-base>]');
+      throw new Error('Usage: npm run quality -- [--project Gateway|Orchestrator|KernelMemory|McpServer|ConsoleClient|Host] [--base <merge-base>]');
     }
     options[key === '--project' ? 'project' : 'base'] = args.shift();
   }
@@ -63,9 +63,11 @@ export function runQuality({ root = repoRoot, run = spawnSync, output = console.
     // Tooling tests form part of final evidence, including the shared config contracts.
     if (!project) {
       step('typecheck', 'npm', ['run', 'typecheck']);
-      const tests = ['scripts/ai', 'scripts/security', 'scripts/deploy'].flatMap(directory =>
+      const tests = ['scripts/ai', 'scripts/security', 'scripts/deploy', 'scripts/e2e', 'scripts/postman'].flatMap(directory =>
         readdirSync(resolve(repoRoot, directory)).filter(name => name.endsWith('.test.ts')).sort().map(name => `${directory}/${name}`));
-      step('workflow-tests', 'node', ['--test', '--import', 'tsx', ...tests]);
+      const brunoHelpers = readdirSync(resolve(repoRoot, 'tests/E2E/Bruno/helpers'))
+        .filter(name => name.endsWith('.test.cjs')).sort().map(name => `tests/E2E/Bruno/helpers/${name}`);
+      step('workflow-tests', 'node', ['--test', '--import', 'tsx', ...tests, ...brunoHelpers]);
     }
     step('restore', 'dotnet', ['restore', target, '--verbosity', 'minimal']);
     step('build', 'dotnet', ['build', target, '--no-restore', '--verbosity', 'minimal']);

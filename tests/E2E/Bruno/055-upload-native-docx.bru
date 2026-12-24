@@ -1,0 +1,49 @@
+meta {
+  name: upload-native-docx
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{gatewayUrl}}/api/admin/documents?documentId={{documentId}}
+  body: multipartForm
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+body:multipart-form {
+  file: @file(./fixtures/native.docx)
+}
+
+script:pre-request {
+  const helper = require("./helpers/runtime.cjs");
+  bru.setVar('documentId', bru.getVar('runId') + '-native-docx');
+  helper.begin(bru, 'document', 'documentOperation', bru.getVar('documentId'));
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("upload-native-docx contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const data = helper.envelope(res); helper.check(data.documentId === bru.getVar('documentId') && data.status === 'accepted', 'Upload identity changed.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. upload native docx.
+}

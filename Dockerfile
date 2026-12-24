@@ -1,15 +1,13 @@
-# Builds and publishes a selected .NET service into the shared runtime image layout.
-
+# Publishes the modular Host by default; PROJECT and APP_ASSEMBLY retain standalone build support.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-ARG SERVICE
+ARG PROJECT=src/Host/MyAIAgent.Host/MyAIAgent.Host.csproj
 WORKDIR /source
 COPY . .
-RUN test -n "$SERVICE" && dotnet publish "src/Services/${SERVICE}/MyAIAgent.${SERVICE}.Presentation/MyAIAgent.${SERVICE}.Presentation.csproj" \
-    --configuration Release --output /app/publish
+RUN dotnet publish "$PROJECT" --configuration Release --output /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-ARG SERVICE
-ENV APP_ASSEMBLY="MyAIAgent.${SERVICE}.Presentation.dll" \
+ARG APP_ASSEMBLY=MyAIAgent.Host.dll
+ENV APP_ASSEMBLY=$APP_ASSEMBLY \
     ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_ENVIRONMENT=Production
 WORKDIR /app

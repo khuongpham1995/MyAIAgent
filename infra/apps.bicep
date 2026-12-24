@@ -33,6 +33,7 @@ param publicChatJwksUri string = ''
 param publicChatJwtVaultEntry string = ''
 param publicChatAgentId string = ''
 param publicChatAllowedOrigin string = ''
+param enableGatewayDocumentation bool = false
 // Endpoint of the Azure AI Search service from search.bicep (https://<name>.search.windows.net).
 param searchEndpoint string
 param location string = resourceGroup().location
@@ -83,6 +84,7 @@ var services = [
       { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
       { name: 'Authentication__TenantId', value: tenantId }
       { name: 'Authentication__Audience', value: audience }
+      { name: 'Documentation__Enabled', value: string(enableGatewayDocumentation) }
       { name: 'Orchestrator__BaseUrl', value: 'http://${orchestratorName}' }
       { name: 'KernelMemory__BaseUrl', value: 'http://${kernelMemoryName}' }
       { name: 'McpServer__AccessKey', secretRef: 'mcp-key' }
@@ -149,7 +151,6 @@ var services = [
       { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
       { name: 'CosmosDb__Endpoint', value: cosmosEndpoint }
       { name: 'KernelMemory__DocumentStorageType', value: 'AzureBlobs' }
-      { name: 'KernelMemory__ContentStorageType', value: 'AzureBlobs' }
       { name: 'KernelMemory__Services__AzureBlobs__Auth', value: 'ConnectionString' }
       { name: 'KernelMemory__Services__AzureBlobs__ConnectionString', secretRef: 'blob-connection' }
       { name: 'CosmosDb__DatabaseName', value: dataName }
@@ -242,6 +243,7 @@ resource apps 'Microsoft.App/containerApps@2024-03-01' = [for (service, index) i
           ], index < 2 ? [
             // Keep runtime environment properties out of the services array used to declare resource names.
             { name: 'McpServer__BaseUrl', value: mcpBaseUrl }
+            { name: 'McpServer__AllowAzureContainerAppsInternalAddresses', value: 'true' }
           ] : [])
           probes: [
             {

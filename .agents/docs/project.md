@@ -1,21 +1,22 @@
 # Project context
 
-MyAIAgent is a public .NET 10 / C# backend repository with four services. Tracked configuration must contain safe defaults only; credentials belong in Key Vault or local developer secret storage. AAC and Cosmos use Azure identities, and deployed services have separate least-privilege runtime identities. The real directories are
-grouped under `src/Services`, `src/Common`, `src/Clients`, and `src/Aspire`.
+MyAIAgent is a public .NET 10 / C# backend repository with a modular ASP.NET host and four independently buildable service modules. Tracked configuration must contain safe defaults only; credentials belong in Key Vault or local developer secret storage. AAC and Cosmos use Azure identities, and the modular Host uses one accepted aggregate runtime identity. The real directories are
+grouped under `src/Host`, `src/Services`, `src/Common`, `src/Clients`, and `src/Aspire`.
 Test and test-helper projects live separately under root `tests/`, mirroring those groups;
 `src/MyAIAgent.slnx` includes both trees.
 
 | Area | Actual path prefix | Responsibility / review focus |
 | --- | --- | --- |
+| Modular host | `src/Host/MyAIAgent.Host/` | Sole deployed composition root, Gateway routes, in-process adapters, shared DI and orchestration |
 | Gateway | `src/Services/Gateway/MyAIAgent.Gateway.*` | API gateway, chat forwarding, public streaming chat, admin agents/tools, document upload |
 | Orchestrator | `src/Services/Orchestrator/MyAIAgent.Orchestrator.*` | IChatClient model calls, MCP dispatch, chat/session and agent persistence |
 | KernelMemory | `src/Services/KernelMemory/MyAIAgent.KernelMemory.*` | RAG daemon, document ingestion, document records and retrieval |
 | McpServer | `src/Services/McpServer/MyAIAgent.McpServer.*` | MCP tools, Tavily web search and webpage extraction |
 | Common | `src/Common/MyAIAgent.Common.*` | Response models, validation, DI, auth filters, errors, resilience, storage |
-| Aspire | `src/Aspire/MyAIAgent.All/` | Multi-service composition and service configuration |
+| Aspire | `src/Aspire/MyAIAgent.All/` | Modular Host by default; optional standalone topology |
 | Consumer SDK | `src/Services/Gateway/MyAIAgent.Gateway.Client/` | Reusable generated Gateway HTTP client and transport models |
 | Console client | `src/Clients/MyAIAgent.ConsoleClient/` | Interactive local testing through Gateway HTTP only; no service project references |
-| Tests | `tests/{Services,Clients,Common}/` | Service and console suites plus shared test-only helpers |
+| Tests | `tests/{Host,Services,Clients,Common}/` | Service and console suites plus shared test-only helpers |
 
 Gateway.Client is a reusable HTTP SDK with no backend or console project references.
 Its pinned NSwag.MSBuild target generates all methods and models from
@@ -47,7 +48,7 @@ files for current versions; do not copy package versions from examples.
   application errors, validation and registration helpers. Common.Infrastructure owns service authorization
   settings, HTTP filters, Azure configuration and persistence adapters. Shared code must serve multiple services.
 - Dependencies point inward: Domain ← Application ← Infrastructure ← Presentation.
-  Common projects must not reference services; sibling services communicate over HTTP.
+  Common projects must not reference services. Sibling modules never reference one another; only `src/Host/MyAIAgent.Host` composes their ports in process. Standalone services retain HTTP adapters.
 - Presentation dispatches through MediatR `ISender`; Application owns commands,
   queries, inbound DTOs, mappers and FluentValidation. Preserve response/error contracts.
 - Shared exception handling and Gateway application-error metadata use `ResponseModel<ErrorResponseDto>`.
@@ -60,7 +61,7 @@ files for current versions; do not copy package versions from examples.
 - Keep each command/query, handler and validator in its own request folder under
   `Application/{Feature}/Commands/` or `Application/{Feature}/Queries/`.
 - Keep Mapster `IRegister` mappings in `Application/Common/Mappings/`; scan and
-  compile the service Application assembly once, then inject `IMapper` at call sites.
+  compile the service Application assembly once, then inject `IMapper` at call sites. The modular Host owns one configuration scanning all module Application assemblies and its own `Mappings/` boundary.
 - Place feature DTOs and result contracts in `Application/{Feature}/`, ports in
   `Application/Common/Interfaces/`, and DI registration at each layer's root
   `IoCExtension.cs`. Keep the existing `Presentation` project names.

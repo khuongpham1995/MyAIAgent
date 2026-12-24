@@ -5,6 +5,7 @@
  */
 
 using Azure;
+using Azure.Core;
 using Azure.AI.DocumentIntelligence;
 using Azure.Identity;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +15,7 @@ using Microsoft.KernelMemory.DataFormats;
 using Microsoft.KernelMemory.DataFormats.Pdf;
 using Microsoft.KernelMemory.DataFormats.Office;
 using Microsoft.KernelMemory.DataFormats.WebPages;
+using Microsoft.KernelMemory.Pipeline.Queue;
 using Microsoft.KernelMemory.DocumentStorage.DevTools;
 using MyAIAgent.KernelMemory.Infrastructure.Models;
 using MyAIAgent.KernelMemory.Infrastructure.Services;
@@ -32,14 +34,22 @@ public static class KernelMemoryProviderExtension
     public static void AddConfiguredProviders(
         this IKernelMemoryBuilder memoryBuilder,
         IConfiguration configuration,
-        KernelMemoryConfig config)
+        KernelMemoryConfig config,
+        TokenCredential? rootCredential = null)
     {
         var services = memoryBuilder.Services;
 
-        // Only in-process orchestration is wired; no queues or handler services are configured for distributed mode.
-        if (!string.Equals(config.DataIngestion.OrchestrationType, KernelMemoryConfig.OrchestrationTypeInProcess, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(config.DataIngestion.OrchestrationType,
+                KernelMemoryConfig.OrchestrationTypeDistributed, StringComparison.OrdinalIgnoreCase))
+        {
+            ConfigureAzureQueues(memoryBuilder, configuration, rootCredential);
+        }
+        else if (!string.Equals(config.DataIngestion.OrchestrationType,
+                     KernelMemoryConfig.OrchestrationTypeInProcess, StringComparison.OrdinalIgnoreCase))
+        {
             throw new ConfigurationException(
-                $"DataIngestion:OrchestrationType '{config.DataIngestion.OrchestrationType}' is not supported; use '{KernelMemoryConfig.OrchestrationTypeInProcess}'.");
+                $"DataIngestion:OrchestrationType '{config.DataIngestion.OrchestrationType}' is not supported; use InProcess or Distributed.");
+        }
 
         memoryBuilder
             .WithSearchClientConfig(config.Retrieval.SearchClient)
@@ -69,11 +79,61 @@ public static class KernelMemoryProviderExtension
         }
 
         if (string.Equals(config.DocumentStorageType, AzureBlobs, StringComparison.OrdinalIgnoreCase))
-            services.AddAzureBlobsAsDocumentStorage(Bind<AzureBlobsConfig>(configuration, AzureBlobs));
+            services.AddAzureBlobsAsDocumentStorage(CreateBlobsConfig(configuration, rootCredential));
         else
             services.AddSimpleFileStorageAsDocumentStorage(Bind<SimpleFileStorageConfig>(configuration, SimpleFileStorage));
 
         AddOcrWhenEnabled(memoryBuilder, configuration);
+    }
+
+    // The SDK otherwise builds a parameterless DefaultAzureCredential, which cannot select a user-assigned identity.
+    public static AzureBlobsConfig CreateBlobsConfig(IConfiguration configuration, TokenCredential? rootCredential)
+    {
+        var blobsConfig = Bind<AzureBlobsConfig>(configuration, AzureBlobs);
+        if (blobsConfig.Auth == AzureBlobsConfig.AuthTypes.AzureIdentity && rootCredential is not null)
+            blobsConfig.SetCredential(rootCredential);
+        return blobsConfig;
+    }
+
+    private static void ConfigureAzureQueues(IKernelMemoryBuilder memoryBuilder,
+        IConfiguration configuration, TokenCredential? rootCredential)
+    {
+        var queueSection = configuration.GetSection("KernelMemory:Services:AzureQueues");
+        var queueConfig = queueSection.Get<AzureQueuesConfig>()
+            ?? throw new ConfigurationException("KernelMemory:Services:AzureQueues is required for Distributed orchestration.");
+        if (string.IsNullOrWhiteSpace(queueConfig.Account))
+            throw new ConfigurationException("KernelMemory:Services:AzureQueues:Account is required for Distributed orchestration.");
+        if (queueConfig.Auth != AzureQueuesConfig.AuthTypes.AzureIdentity)
+            throw new ConfigurationException("KernelMemory:Services:AzureQueues:Auth must be AzureIdentity.");
+        if (!string.Equals(queueConfig.PoisonQueueSuffix, KernelMemoryQueueCatalog.PoisonSuffix,
+                StringComparison.Ordinal))
+            throw new ConfigurationException("KernelMemory:Services:AzureQueues:PoisonQueueSuffix must be -poison.");
+
+        var prefix = queueSection["QueuePrefix"]
+            ?? throw new ConfigurationException("KernelMemory:Services:AzureQueues:QueuePrefix is required for Distributed orchestration.");
+        KernelMemoryQueueCatalog.ValidatePrefix(prefix);
+        if (rootCredential is not null)
+            queueConfig.SetCredential(rootCredential);
+
+        memoryBuilder.WithAzureQueuesOrchestration(queueConfig);
+
+        // The SDK has no queue prefix option. Wrap the exact SDK queue factory after registration
+        // so both producers and hosted consumers connect to the same environment-specific queues.
+        var services = memoryBuilder.Services;
+        // Materialize first: ServiceCollectionPool's indexer rejects mixed-size child collections,
+        // while LINQ's LastOrDefault optimizes IList access through that indexer.
+        var descriptor = services.Where(item => item.ServiceType == typeof(QueueClientFactory))
+            .ToArray().LastOrDefault()
+            ?? throw new InvalidOperationException("KernelMemory did not register its Azure queue factory.");
+        if (descriptor.ImplementationFactory is null && descriptor.ImplementationInstance is not QueueClientFactory)
+            throw new InvalidOperationException("KernelMemory changed its Azure queue factory registration contract.");
+        services.Remove(descriptor);
+        services.AddSingleton(provider =>
+        {
+            var originalFactory = descriptor.ImplementationInstance as QueueClientFactory
+                ?? (QueueClientFactory)descriptor.ImplementationFactory!(provider);
+            return new QueueClientFactory(() => new PrefixedQueue(originalFactory.Build(), prefix));
+        });
     }
 
     public static void EnsureSupportedMemoryDbTypes(IEnumerable<string> memoryDbTypes)

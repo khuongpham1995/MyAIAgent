@@ -1,0 +1,40 @@
+meta {
+  name: visitor-delete
+  type: http
+  seq: 29
+}
+
+delete {
+  url: {{gatewayUrl}}/api/public/conversations/{{visitorSessionId}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+  Authorization: Bearer {{visitorTokenA}}
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("visitor-delete contract", function () {
+    expect(res.getStatus()).to.equal(204);
+
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. visitor delete.
+}

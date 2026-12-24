@@ -19,9 +19,9 @@ Dependency direction is inward: **Domain ← Application ← Infrastructure ← 
 
 ## Cross-Service Rules
 
-- Services communicate via **HTTP only** — never via project references
+- Standalone services communicate via HTTP. The sole composition-root exception is `src/Host/MyAIAgent.Host`, which may reference service Presentation, Application and Infrastructure projects and connect their ports in process.
 - `MyAIAgent.Common.Domain`, `Common.Application`, and `Common.Infrastructure` are the shared projects across service boundaries
-- Never add a `<ProjectReference>` from one service to another service's project
+- Modules never reference another module; only `src/Host/MyAIAgent.Host` composes them.
 
 ## Common Layer Mapping
 
@@ -61,5 +61,5 @@ interceptors are optional components, not required scaffolding.
 
 - Never inject a type from a higher layer into a lower one (e.g., a Presentation type into a handler)
 - Never bypass MediatR by calling Infrastructure directly from Presentation endpoints
-- Never add a `<ProjectReference>` between sibling services — communicate via HTTP only
+- Never add a `<ProjectReference>` between sibling modules; cross-module composition belongs exclusively to `src/Host/MyAIAgent.Host`.
 - Never place inbound HTTP DTOs in the Domain layer — they belong in Application/{Feature}/

@@ -42,11 +42,12 @@ public sealed class OutboundDestinationPolicyTests
         settings.IsAllowedEndpoint("https://mcp.example/mcp").Should().BeTrue();
     }
 
-    private static McpServiceClientSettings Settings(string origin = "https://mcp.example", string? external = "https://external.example:8443", bool development = false) =>
+    private static McpServiceClientSettings Settings(string origin = "https://mcp.example", string? external = "https://external.example:8443", bool development = false, bool? allowAzureContainerAppsInternalAddresses = null) =>
         McpServiceClientSettings.Load(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["McpServer:BaseUrl"] = origin,
             ["McpServer:AccessKey"] = "test-key",
+            ["McpServer:AllowAzureContainerAppsInternalAddresses"] = allowAzureContainerAppsInternalAddresses?.ToString(),
             ["McpServer:AllowedExternalOrigins:0"] = external
         }.Where(pair => pair.Value is not null)).Build(), development);
 
@@ -110,6 +111,63 @@ public sealed class OutboundDestinationPolicyTests
         // Act & Assert
         Settings().IsAllowedServiceAddress(ip).Should().Be(production);
         Settings("http://localhost:5255", development: true).IsAllowedServiceAddress(ip).Should().Be(development);
+    }
+
+    [Fact]
+    public void IsAllowedServiceAddress_WhenAcaOptionIsOff_ShouldRejectAcaInternalAddress()
+    {
+        // Arrange
+        var settings = Settings("https://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io");
+
+        // Act
+        var allowed = settings.IsAllowedServiceAddress(IPAddress.Parse("100.100.0.206"));
+
+        // Assert
+        allowed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("100.100.0.206", true)]
+    [InlineData("100.100.255.255", true)]
+    [InlineData("100.101.0.1", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("168.63.129.16", false)]
+    [InlineData("fd00:ec2::254", false)]
+    public void IsAllowedServiceAddress_WhenAcaOptionIsOn_ShouldAllowOnlyAcaInternalRange(string address, bool expected)
+    {
+        // Arrange
+        var settings = Settings("https://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io",
+            allowAzureContainerAppsInternalAddresses: true);
+
+        // Act
+        var allowed = settings.IsAllowedServiceAddress(IPAddress.Parse(address));
+
+        // Assert
+        allowed.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("https://mcp.example")]
+    [InlineData("http://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io")]
+    [InlineData("https://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io.evil.test")]
+    [InlineData("https://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io.evilazurecontainerapps.io")]
+    [InlineData("https://mcp.internal..southeastasia.azurecontainerapps.io")]
+    [InlineData("https://mcp.internal.environment..azurecontainerapps.io")]
+    [InlineData("https://mcp.internal.purpleisland-a66ae1a7.azurecontainerapps.io")]
+    [InlineData("https://mcp.internal.purpleisland-a66ae1a7.southeastasia.azurecontainerapps.io.")]
+    [InlineData("https://mcp.internal.-environment.southeastasia.azurecontainerapps.io")]
+    [InlineData("https://mcp.internal.environment.-region.azurecontainerapps.io")]
+    public void Settings_WhenAcaOptionHasUntrustedOrigin_ShouldRejectIt(string origin)
+    {
+        // Arrange
+        Action action = () => Settings(origin, allowAzureContainerAppsInternalAddresses: true);
+
+        // Act
+        var exception = action.Should().Throw<InvalidOperationException>();
+
+        // Assert
+        exception.Which.Message.Should().Contain("McpServer:").And.NotContain(origin);
     }
 
     [Theory]

@@ -1,16 +1,20 @@
 {
   "devDependencies": {
     "@types/node": "20.19.43",
+    "@usebruno/cli": "4.3.0",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   },
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22.13"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test:e2e:offline": "node --test --import tsx scripts/e2e/*.test.ts tests/E2E/Bruno/helpers/*.test.cjs",
+    "e2e:local": "node --import tsx scripts/e2e/run.ts",
+    "e2e:cleanup": "node --import tsx scripts/e2e/run.ts cleanup",
     "test:automation": "node --test --import tsx scripts/ai/*.test.ts scripts/security/*.test.ts scripts/deploy/*.test.ts",
     "security:scan": "node --test --import tsx scripts/security/scan-secrets.integration.ts && node --import tsx scripts/security/scan-secrets.ts",
     "security:configure": "node --import tsx scripts/security/configure-github.ts",
@@ -18,6 +22,22 @@
     "candidate:check": "node --import tsx scripts/ai/candidate.ts check",
     "deploy:aca": "node --import tsx scripts/deploy/aca.ts",
     "deploy:smoke": "node --import tsx scripts/deploy/smoke.ts",
-    "security:audit": "node --import tsx scripts/security/audit.ts"
+    "security:audit": "node --import tsx scripts/security/audit.ts",
+    "postman:generate": "node --import tsx scripts/postman/generate.ts",
+    "postman:bundle": "node --import tsx scripts/postman/generate.ts --bundle artifacts/postman/MyAIAgent",
+    "test:postman": "node --test --import tsx scripts/postman/*.test.ts"
+  },
+  "overrides": {
+    "@faker-js/faker": "10.6.0",
+    "axios": "1.20.0",
+    "csv-parse": "7.0.2",
+    "form-data": "4.0.6",
+    "js-yaml": "4.3.2",
+    "uuid": "11.1.1",
+    "yaml": "2.8.3",
+    "gaxios": "7.3.1",
+    "rimraf": "6.1.4",
+    "glob": "14.0.2",
+    "minimatch": "11.0.1"
   }
 }

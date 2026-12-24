@@ -38,19 +38,22 @@ public static class IoCExtension
 
         services.AddSingleton<HttpAuthEndpointFilter>();
 
-        services.AddHttpClient<ISearchProvider, TavilySearchClient>(client =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(20);
-        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            UseCookies = false,
-            ConnectCallback = (context, cancellationToken) => new OutboundConnectionPolicy()
-                .ConnectAsync(context.DnsEndPoint, OutboundAddressPolicy.IsPublicAddress, cancellationToken)
-        }).AddHttpMessageHandler(() => new OutboundRequestHandler(uri => uri == TavilySearchClient.Endpoint));
+        AddProviderClients(services, configuration);
+    }
 
-        services.AddHttpClient<IWebPageReader, TavilyWebPageClient>(client =>
+    public static void AddInfrastructureModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        // Authorization belongs to the Gateway edge; module credentials remain isolated.
+        services.AddTransientAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddScopedAsMatchingInterfaces(typeof(IoCExtension).Assembly)
+            .AddSingletonAsMatchingInterfaces(typeof(IoCExtension).Assembly);
+        AddProviderClients(services, configuration);
+    }
+
+    private static void AddProviderClients(IServiceCollection services, IConfiguration configuration)
+    {
+        // Typed HttpClient factories capture this module's section instead of the root IConfiguration.
+        services.AddHttpClient("McpServer.Tavily.Search", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
         }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
@@ -60,6 +63,21 @@ public static class IoCExtension
             UseCookies = false,
             ConnectCallback = (context, cancellationToken) => new OutboundConnectionPolicy()
                 .ConnectAsync(context.DnsEndPoint, OutboundAddressPolicy.IsPublicAddress, cancellationToken)
-        }).AddHttpMessageHandler(() => new OutboundRequestHandler(uri => uri == TavilyWebPageClient.Endpoint));
+        }).AddHttpMessageHandler(() => new OutboundRequestHandler(uri => uri == TavilySearchClient.Endpoint))
+            .AddTypedClient<ISearchProvider>((http, _) => new TavilySearchClient(http, configuration));
+
+        services.AddHttpClient("McpServer.Tavily.Extract", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            UseCookies = false,
+            ConnectCallback = (context, cancellationToken) => new OutboundConnectionPolicy()
+                .ConnectAsync(context.DnsEndPoint, OutboundAddressPolicy.IsPublicAddress, cancellationToken)
+        }).AddHttpMessageHandler(() => new OutboundRequestHandler(uri => uri == TavilyWebPageClient.Endpoint))
+            .AddTypedClient<IWebPageReader>((http, provider) => new TavilyWebPageClient(http, configuration,
+                provider.GetRequiredService<IPublicWebPageHostPolicy>()));
     }
 }

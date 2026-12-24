@@ -158,7 +158,7 @@ public sealed class KernelMemoryProviderExtensionTests
     }
 
     [Fact]
-    public void AddConfiguredProviders_WhenOrchestrationIsDistributed_ShouldFailWithClearMessage()
+    public void AddConfiguredProviders_WhenDistributedWithoutAzureQueues_ShouldFailWithClearMessage()
     {
         // Arrange
         var (configuration, config) = BuildConfiguration(orchestration: "Distributed");
@@ -167,7 +167,7 @@ public sealed class KernelMemoryProviderExtensionTests
         var action = () => new KernelMemoryBuilder().AddConfiguredProviders(configuration, config);
 
         // Assert
-        action.Should().Throw<ConfigurationException>().WithMessage("*InProcess*");
+        action.Should().Throw<ConfigurationException>().WithMessage("*AzureQueues*Distributed*");
     }
 
     [Fact]

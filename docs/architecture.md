@@ -193,3 +193,37 @@ See [local configuration](local-development.md) and [security boundaries](securi
 ## What the tests establish
 
 Unit tests cover application behavior and failure cases; integration tests cover selected application/HTTP boundaries. Live Cosmos tests need test containers and Azure identity. Skips and healthy processes do not prove live persistence. See [contributing](../CONTRIBUTING.md) for checks.
+
+
+## Modular Host
+
+`src/Host/MyAIAgent.Host` is the sole deployment composition root. Gateway supplies the
+existing Entra/public-chat boundary, `/api`, `/sse`, health and optional Scalar routes.
+Chat/Agents/Conversations, Documents/OCR and Tools remain separate modules. Only the Host
+references multiple modules; the modules never reference one another.
+
+The Host replaces Gateway's four downstream HTTP ports with scoped in-process adapters.
+One Mapster configuration and one MediatR dispatcher compose all applications, with each
+validation behavior registered once. Cross-module mappings live in `Host/Mappings`.
+Each module receives its own configuration section (`Gateway`, `Orchestrator`,
+`KernelMemory`, `McpServer`); AAC preserves these prefixes. `AppConfiguration` and
+`AzureIdentity` remain root settings. Consequently SDK settings use
+`KernelMemory:KernelMemory:*` in the Host. OCR remains disabled by default.
+
+MCP uses a duplex stream session inside the process. The session owns its DI scope and
+transport until the agent turn ends. No `/mcp`, MCP root, internal Orchestrator routes or
+KernelMemory daemon routes are mounted. Explicit legacy MCP origin aliases resolve locally;
+external origins retain the outbound policy and never receive the trusted service key.
+
+Production document ingestion uses durable, environment-prefixed Azure Storage Queues.
+The pinned SDK's ten normal steps and their poison queues share one JSON catalog in
+`src/Services/KernelMemory/MyAIAgent.KernelMemory.Infrastructure/Configuration/`.
+Both runtime handler configuration and Bicep derive their queue names from that catalog.
+Queue delivery is at least once. A poison message requires investigation and deliberate
+replay after the underlying failure is fixed; it must never be treated as indexed content.
+Development retains synchronous InProcess orchestration. The Host owns the effective
+30,000,000-byte upload limit. Gateway SDK OpenAPI bytes and persisted identifiers stay stable.
+
+The standalone hosts remain available for local diagnosis; they are not deployed by the
+monolith delivery workflow. The previously stopped cloud apps must remain stopped until an
+explicit user-operated rollback or resumption.

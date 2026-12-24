@@ -1,0 +1,2 @@
+# PDF cross-reference entries end with a significant space; treat fixtures as binary so whitespace checks skip them.
+tests/E2E/Bruno/fixtures/*.pdf binary

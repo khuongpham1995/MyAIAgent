@@ -6,14 +6,14 @@ Protect credentials and service access in this public repository. Treat Git hist
 
 | Data | Store and access |
 | --- | --- |
-| Nonsecret settings | AAC, one store per environment. Labels/prefixes select values; they do not isolate access. |
+| Nonsecret settings | Appsettings and deployment environment; optionally AAC, one store per environment. Labels/prefixes select values; they do not isolate access. |
 | Central/deployed secrets | Key Vault; AAC can hold references and Container Apps can inject secrets. Never duplicate plaintext secrets in AAC. |
 | Local secrets | Per-project user-secrets, outside Git but unencrypted. No production credentials. |
 | AAC/Cosmos credentials | Entra identity: Azure CLI in Development; explicitly assigned managed identity elsewhere. No key/connection-string fallback. |
 
-AAC is optional locally and required elsewhere. Set `AppConfiguration:Endpoint`, `KeyPrefix`, and `Label`. Prefix removal maps `Orchestrator:AiProvider:Type` to `AiProvider:Type`.
+AAC is optional in every environment and defaults to off. Set `AppConfiguration:Enabled=true` in local or deployment configuration to enable it, then configure `AppConfiguration:Endpoint`, `KeyPrefix`, and `Label`. A missing or false enable flag skips AAC startup, Key Vault references stored in AAC, and refresh middleware even if an endpoint exists. Container Apps Key Vault secret references remain available independently. Prefix removal maps `Orchestrator:AiProvider:Type` to `AiProvider:Type`.
 
-Precedence: appsettings → AAC → user-secrets → environment → command line. Environment-injected deployment secrets and identity/bootstrap settings override AAC. AAC Key Vault references resolve using the same selected Azure identity; access failure stops startup. Keep tracked `appsettings*.json` safe to publish.
+When AAC is enabled, precedence is appsettings → AAC → user-secrets → environment → command line. Environment-injected deployment secrets and identity/bootstrap settings override AAC. AAC Key Vault references resolve using the same selected Azure identity; access failure stops startup. Keep tracked `appsettings*.json` safe to publish.
 
 ## Identity and resource access
 
@@ -125,3 +125,25 @@ Foundation configures Key Vault purge protection/audit logs; the AAC template co
 - [Cosmos identity-based access](https://learn.microsoft.com/azure/cosmos-db/nosql/how-to-connect-role-based-access-control)
 - [Secure Key Vault](https://learn.microsoft.com/azure/key-vault/general/secure-key-vault)
 - [GitHub Actions security](https://docs.github.com/en/actions/reference/security/secure-use)
+
+
+## Modular Host trust boundary
+
+The modular deployment intentionally uses one user-assigned identity holding the union of
+Cosmos, Blob, Queue, Search, App Configuration, Key Vault, Document Intelligence and image-pull
+grants. This accepted tradeoff reduces process isolation: compromise of any module can use
+the Host's aggregate grants. Privileged access bootstrap is a separate user-operated step;
+CD must not grant roles or restart legacy apps.
+
+Gateway remains the only public API boundary. Entra roles and public-chat restrictions
+apply before in-process dispatch. There is no internal HTTP ingress, `/mcp` endpoint or
+KernelMemory daemon API. Legacy stored MCP origins may be listed explicitly in
+`Host:Mcp:TrustedAliases`; only exact origin matches with `/` or `/mcp` resolve locally.
+Aliases never trigger an HTTP request and therefore never forward a service key.
+All other MCP destinations continue through the existing SSRF and credential policy.
+
+Queue names include the deployment stage so staging and production cannot consume each
+other's indexing work in the shared storage account. Monitor every `*-poison` queue for
+nonzero depth and alert an operator. At-least-once delivery can retry a step; do not replay
+poison work before fixing the cause. OCR remains opt-in and its safe-error rules apply
+inside hosted extraction handlers as well as synchronous extraction.

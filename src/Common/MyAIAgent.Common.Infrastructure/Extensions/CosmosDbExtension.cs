@@ -4,6 +4,7 @@
  * Registers identity-authenticated Cosmos contexts and prevents Development from targeting a non-test database.
  */
 
+using Azure.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,8 @@ public static class CosmosDbExtension
     public const string TestDatabaseName = "myaiagent-test";
 
     public static IServiceCollection AddCosmosDb<TContext>(
-        this IServiceCollection services, IConfiguration configuration, bool isDevelopment)
+        this IServiceCollection services, IConfiguration configuration, bool isDevelopment,
+        TokenCredential? credential = null)
         where TContext : BaseDbContext
     {
         var endpoint = AzureCredentialFactory.RequireHttpsEndpoint(configuration["CosmosDb:Endpoint"], "CosmosDb:Endpoint");
@@ -27,8 +29,8 @@ public static class CosmosDbExtension
         if (isDevelopment && !string.Equals(databaseName, TestDatabaseName, StringComparison.Ordinal))
             throw new InvalidOperationException($"In Development 'CosmosDb:DatabaseName' must be '{TestDatabaseName}'.");
 
-        var credential = AzureCredentialFactory.Create(configuration, isDevelopment);
-        services.AddDbContext<TContext>(options => options.UseCosmos(endpoint.AbsoluteUri, credential, databaseName));
+        var selectedCredential = credential ?? AzureCredentialFactory.Create(configuration, isDevelopment);
+        services.AddDbContext<TContext>(options => options.UseCosmos(endpoint.AbsoluteUri, selectedCredential, databaseName));
         return services;
     }
 }

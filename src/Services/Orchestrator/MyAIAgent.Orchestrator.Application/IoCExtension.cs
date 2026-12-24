@@ -15,6 +15,16 @@ namespace MyAIAgent.Orchestrator.Application;
 
 public static class IoCExtension
 {
+    public static void AddApplicationModule(this IServiceCollection services)
+    {
+        var assembly = typeof(IoCExtension).Assembly;
+        services
+            .AddTransientAsMatchingInterfaces(assembly)
+            .AddScopedAsMatchingInterfaces(assembly)
+            .AddSingletonAsMatchingInterfaces(assembly);
+        services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
+    }
+
     public static void AddApplication(this IServiceCollection services)
     {
         var assembly = typeof(IoCExtension).Assembly;

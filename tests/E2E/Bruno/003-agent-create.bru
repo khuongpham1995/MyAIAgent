@@ -1,0 +1,58 @@
+meta {
+  name: agent-create
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{gatewayUrl}}/api/admin/agents
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+body:json {
+  {
+    "name": "{{runId}}",
+    "instructions": "Answer briefly in English. Do not use tools.",
+    "isDefault": false,
+    "enabledTools": []
+  }
+}
+
+script:pre-request {
+  const helper = require("./helpers/runtime.cjs");
+  helper.begin(bru, 'agent', 'agentOperation');
+}
+
+script:post-response {
+  const helper = require("./helpers/runtime.cjs");
+  helper.capture(bru, res, 'agent', 'agentId', 'agentOperation');
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("agent-create contract", function () {
+    expect(res.getStatus()).to.equal(201);
+    helper.check(typeof helper.envelope(res) === 'string' && !!bru.getVar('agentId'), 'Agent ID missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. agent create.
+}

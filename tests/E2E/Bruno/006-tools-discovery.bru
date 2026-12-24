@@ -1,0 +1,39 @@
+meta {
+  name: tools-discovery
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{gatewayUrl}}/api/admin/tools
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: */*
+}
+
+tests {
+  // Arrange
+  const helper = require("./helpers/runtime.cjs");
+
+  // Act
+  const status = res.getStatus();
+
+  // Assert
+  test("tools-discovery contract", function () {
+    expect(res.getStatus()).to.equal(200);
+    const tools = helper.envelope(res); helper.check(Array.isArray(tools) && tools.length > 0 && tools.every(t => typeof t.name === 'string'), 'MCP tools missing.');
+  });
+}
+
+settings {
+  encodeUrl: true
+  followRedirects: false
+  timeout: 150000
+}
+
+docs {
+  MyAIAgent | E2E. tools discovery.
+}

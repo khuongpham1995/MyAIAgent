@@ -20,4 +20,8 @@
         <ProjectReference Include="../MyAIAgent.KernelMemory.Application/MyAIAgent.KernelMemory.Application.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <EmbeddedResource Include="Configuration/kernel-memory-queues.json" LogicalName="MyAIAgent.KernelMemory.Infrastructure.KernelMemoryQueues.json"/>
+    </ItemGroup>
+
 </Project>
